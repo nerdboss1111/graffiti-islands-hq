@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0c0d0f">
+<link rel="icon" href="data:,">
+<title>Private</title>
+<style id="lk-style">
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0c0d0f;color:#e9e9ea;font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.lk{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px}
+.lk form{width:100%;max-width:360px;background:#17181b;border:1px solid #2a2c31;border-radius:14px;padding:26px 22px}
+.lk h1{font-size:20px;margin:0 0 6px;letter-spacing:.04em}
+.lk p{margin:0 0 18px;color:#9a9ca3;font-size:15px}
+.lk input[type=password]{width:100%;font-size:18px;padding:12px 14px;min-height:48px;border-radius:10px;border:1px solid #33363c;background:#0f1012;color:#fff}
+.lk input[type=password]:focus{outline:2px solid #3fd0ff;border-color:transparent}
+.lk label{display:flex;align-items:center;gap:10px;margin:14px 0;min-height:44px;font-size:15px;color:#c8c9ce}
+.lk label input{width:22px;height:22px}
+.lk button{width:100%;min-height:48px;font-size:17px;font-weight:600;border:0;border-radius:10px;background:#3fd0ff;color:#06141a}
+.lk button:disabled{opacity:.6}
+.lk .err{min-height:22px;margin-top:12px;color:#ff7a90;font-size:15px}
+</style>
+</head>
+<body>
+<div class="lk">
+  <form id="lk-form" autocomplete="off">
+    <h1>Private</h1>
+    <p>Enter the password to continue.</p>
+    <input id="lk-pw" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Password" required>
+    <label><input id="lk-rem" type="checkbox" checked> Remember on this device</label>
+    <button id="lk-go" type="submit">Unlock</button>
+    <div class="err" id="lk-err" role="alert"></div>
+  </form>
+</div>
+<script>
+(function(){
+  var SALT='zs0XbHPFFW5l2BjLG7xUzw==', ITER=310000, BUNDLE='d/aee020e21a23a713447e.bin', KEYNAME='lk_k1';
+  var S=window.crypto&&crypto.subtle;
+  var $=function(i){return document.getElementById(i);};
+  function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+  function ub64(buf){var u=new Uint8Array(buf),s='';for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s);}
+  function err(m){$('lk-err').textContent=m;$('lk-go').disabled=false;$('lk-go').textContent='Unlock';}
+  function derive(pw){
+    return S.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){
+      return S.deriveKey({name:'PBKDF2',salt:b64(SALT),iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['decrypt']);
+    });
+  }
+  function dec(key,buf){return S.decrypt({name:'AES-GCM',iv:new Uint8Array(buf,0,12)},key,new Uint8Array(buf,12));}
+  function get(path){return fetch(path,{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('net');return r.arrayBuffer();});}
+
+  function open(key,remember){
+    return get(BUNDLE).then(function(buf){
+      return dec(key,buf).catch(function(){throw new Error('pw');});
+    }).then(function(plain){
+      var B=JSON.parse(new TextDecoder().decode(plain));
+      if(remember){S.exportKey('raw',key).then(function(r){try{localStorage.setItem(KEYNAME,ub64(r));}catch(e){}});}
+      mount(key,B);
+    });
+  }
+
+  function mount(key,B){
+    var urls={};
+    function url(name){
+      if(!urls[name]){
+        var p=B.imgs[name];
+        urls[name]=p?get(p).then(function(b){return dec(key,b);}).then(function(x){return URL.createObjectURL(new Blob([x],{type:'image/jpeg'}));}):Promise.reject();
+      }
+      return urls[name];
+    }
+    function load(img){var n=img.getAttribute('data-enc');if(!n)return;img.removeAttribute('data-enc');url(n).then(function(u){img.src=u;},function(){});}
+    var io='IntersectionObserver' in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);load(e.target);}});},{rootMargin:'900px 500px'}):null;
+    function handle(root){
+      if(root.nodeType!==1)return;
+      var imgs=root.matches&&root.matches('[data-enc]')?[root]:[];
+      imgs=imgs.concat([].slice.call(root.querySelectorAll('[data-enc]')));
+      imgs.forEach(function(img){ if(io&&img.loading==='lazy')io.observe(img); else load(img); });
+      var bgs=root.matches&&root.matches('[data-encbg]')?[root]:[];
+      bgs=bgs.concat([].slice.call(root.querySelectorAll('[data-encbg]')));
+      bgs.forEach(function(el){var n=el.getAttribute('data-encbg');el.removeAttribute('data-encbg');url(n).then(function(u){el.style.backgroundImage="url('"+u+"')";},function(){});});
+    }
+    window.__encSet=function(img,name){img.removeAttribute('src');url(name).then(function(u){img.src=u;},function(){});};
+
+    document.title=B.title;
+    var st=$('lk-style'); if(st)st.remove();
+    document.head.insertAdjacentHTML('beforeend',B.head);
+    var css=document.createElement('style'); css.textContent=B.css; document.head.appendChild(css);
+    document.body.innerHTML=B.body;
+    handle(document.body);
+    new MutationObserver(function(ms){ms.forEach(function(m){[].forEach.call(m.addedNodes,handle);});}).observe(document.body,{childList:true,subtree:true});
+    B.scripts.forEach(function(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);});
+    var f=document.querySelector('footer');
+    if(f){var b=document.createElement('button');b.type='button';b.textContent='Lock this device';
+      b.setAttribute('style','margin-top:12px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #444;background:transparent;color:inherit;font:inherit');
+      b.addEventListener('click',function(){try{localStorage.removeItem(KEYNAME);}catch(e){}location.reload();});f.appendChild(b);}
+  }
+
+  if(!S){err('This browser cannot open this page. Use Chrome over https.');return;}
+  $('lk-form').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var pw=$('lk-pw').value.trim(); if(!pw)return;
+    $('lk-go').disabled=true;$('lk-go').textContent='Unlocking...';$('lk-err').textContent='';
+    derive(pw).then(function(k){return open(k,$('lk-rem').checked);}).catch(function(e){
+      err(e&&e.message==='pw'?'That password did not work. Check spelling and spaces, then try again.':'Could not load. Check your connection and try again.');
+    });
+  });
+  var saved=null; try{saved=localStorage.getItem(KEYNAME);}catch(e){}
+  if(saved){
+    $('lk-go').disabled=true;$('lk-go').textContent='Unlocking...';
+    S.importKey('raw',b64(saved),{name:'AES-GCM'},true,['decrypt']).then(function(k){return open(k,false);}).catch(function(){
+      try{localStorage.removeItem(KEYNAME);}catch(e){} err('');
+    });
+  }
+})();
+</script>
+</body>
+</html>
